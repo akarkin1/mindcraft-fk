@@ -214,6 +214,8 @@ const SCENARIOS = [
     ['the_pens', 'w134_breeding.js', 1200, false, 'base'],
     ['the_table', 'w135_enchanting.js', 900, false, 'base'],
     ['the_kill_room', 'w136_kill_room.js', 1200, true, 'base'],
+    // v0.1.4.17 "Stability 2" (PLAN section 7): the fixes of the plays of 2026-11-14 to 2026-11-19; in no group
+    ['death_at_chest', 'w138_death_at_chest.js', 600, false],
 ];
 
 // Words that select a group of scenarios (spec v0.1.4.8, W30: the work scenarios of v0.1.4.7, which run
