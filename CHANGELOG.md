@@ -6,7 +6,7 @@ This fork is based on [Mindcraft](https://github.com/mindcraft-bots/mindcraft) `
 
 Each release lists new settings and feature flags with their default value.
 
-## [0.1.4.16] - unreleased
+## [0.1.4.16] - 2026-12-27
 
 "Stability, and three packs": the fixes of your plays of 2026-11-10 and 2026-11-11 on your base, and three new
 packs behind switches, off by default: breeding, enchanting and the AFK creeper kill. Off, the prompt is byte for
