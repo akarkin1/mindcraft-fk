@@ -3,14 +3,15 @@
 Based on your plays of 2026-11-14, 2026-11-16 and 2026-11-19 (`docs/ROADMAP.md` M-1 to M-8, N-1 to N-5), the
 leftovers of 0.1.4.16 (B-8, B-15) and the Stability list of October (the draft in `docs/releases/0.1.4.16/PLAN.md`
 section 4b, rows S1 to S12). Started on 2026-11-21 on your word ("ok, you can start working on the next one"),
-after my recommendation to split the list in two (section 2). Nothing is built before you approve this plan.
+after my recommendation to split the list in two (section 2). Approved by the owner on 2026-12-27; part B was then corrected
+from the log of 2026-11-16 (section 4a).
 
 ## 1. Goal
 
 | After this release | Today |
 |---|---|
 | **The bot sleeps near its work**: away from home, a usable bed near the bot comes before a home far off, a village house's bed included; the night reflex never cuts a walk to a bed | At the village woods the bot heads for the base's home 170 blocks off at dusk, across open ground, and cut the walk to the village bed 6 times in one evening |
-| **A death is never hidden**: the watch reports it, the restart names it, nothing hangs in a chest window after it | An enderman killed the bot at a chest; no death event, the restart said only that the process had crashed; 58 logs lost unseen |
+| **A death is never hidden**: the watch reports it, the restart names it, a stopped walk to a chest never hangs the bot | An enderman killed the bot on its way to a chest; the supervisor saw no death event, the restart said only that the process had crashed; 58 logs lost unseen |
 | **The bot walks out of a leaf trap and climbs a ladder in peace** | Leaves at head height trapped it for a game day ("no way without digging", one walk of 529 s); the unstuck reflex stopped a ladder climb at y 84 |
 | **`!chopTrees` brings the wood home**: the logs on the ground picked up, the high ones cut from a pillar | 12 logs left on the ground and 9 "too high" in one run |
 | **The farms use their own chests**: the harvest goes to the farm's chest, a full chest gets a new one beside it, the cane is cut in a saved farm, every ripe plant is reached | Carrots in the trading hall's chest; "destination full" and nothing stored; the area guard refused the cane; "I could not reach 1 ripe plant" on an open field |
@@ -33,7 +34,7 @@ My recommendation of 2026-11-20, which this plan takes on your "ok": the list is
 
 One round on one branch, the parts built side by side by at most three engineers. The cut rule: a part that runs
 over its days by half moves to 0.1.4.18, so the rest is never held. One PR, one fresh-clone gate, one play test.
-The branch starts from 0.1.4.16 (`release/v0.1.4.16-rc`) and takes main in once PR #27 is merged.
+The branch starts from 0.1.4.16, merged to main on 2026-12-27 (#27).
 
 ## 3. What changes for you
 
@@ -55,7 +56,7 @@ The branch starts from 0.1.4.16 (`release/v0.1.4.16-rc`) and takes main in once 
 | S3 | "this is the shelter" on the saved home answered `That is the area "home" already.`; a stray place "shelter"; the home point drifting | "This is the shelter" on a saved home marks it and says `"home" is the shelter.`, saves no place; the home point is the saved home's door, never the bot's position |
 | S4a | A bed placed in a 2-wide tunnel | A bed is placed only on level ground outside a tunnel |
 | **B. The death** | | |
-| N-2 | The watch keeps its events in memory; a death during `!putInChest` (a chest window open, no check of the death) most likely hung the stop until the 10 s kill, and the process ended before the supervisor's wait was answered; the restart said only that the process had ended | The death is written to disk at once (place, time, cause, the command) and the restart line and the restart event of the watch carry it; the watch answers its open waits before the process ends; a death ends the chest work and every window at once. Your logs of 2026-11-16 decide whether this was the path (decision 5) |
+| N-2 | From your log of 2026-11-16 (section 4a): the bot died on its walk to the chest. `!putInChest` does not check the stop after its walk, so it tried to open the chest from the respawn point, about 75 blocks off, and waited for a window that could not open (20 s); the stop gave up after 10 s and killed the process. `!takeFromChest` and `!viewChest` have the same gap. The watch keeps its events in memory only, and the answer of its `run` tool does not name a death; the restart line said only that the process had ended | A stop or a death ends `!putInChest`, `!takeFromChest` and `!viewChest` at once: the stop is checked after the walk, a chest out of reach is not opened, and the wait for the window ends with the stop. The death is written to disk at once (place, time, cause, the command); the restart line and the restart event of the watch carry it, and the answer of `run` names a death that came during its commands |
 | **C. Ways and climbs** | | |
 | N-3 | F7's canopy rule counts the leaves around the feet only; leaves at head height on every side do not count | The cell of the head counts too; the trap of 2026-11-19 in the tests |
 | N-4 | Fixed in 0.1.4.16 (Q-5's patch); probed on the test server on 2026-11-20 | A damaged, unenchanted item in the probe and the unit tests |
@@ -79,6 +80,24 @@ The branch starts from 0.1.4.16 (`release/v0.1.4.16-rc`) and takes main in once 
 | M-8 | Nothing records the supervisor's question; your answer without its name goes to the bot | A relayed line of the supervisor that asks a question claims your next line for 60 s: it goes to the supervisor as a message, the bot does not act on it. A line with the bot's name goes to the bot |
 | S4c | The model asks about the area "home" after every restart, answers "where are you?" wrongly, took "it's all good now" as `!stop` | The restart asks nothing about a saved area; "where are you?" is answered with the nearest saved place and the coordinates; "it's all good now" is no stop (the profile's examples) |
 
+### 4a. What the log of 2026-11-16 shows (N-2)
+
+`claude-20261116-021431.log`, lines 4665 to 5000:
+
+| Time | The log | What follows |
+|---|---|---|
+| 04:30:40 to 04:30:43 | The supervisor's walk to (-2292, 64, 988) was ordered 4 times; the fight and flight reflexes and the walks stopped each other | The bot neither fought nor fled for long: health 6 of 20 at 04:30:43 |
+| 04:30:43 | `!putInChest("spruce_log", 64)` stops the flight and starts; in the same second `claude was slain by Enderman` at (-2307.5, 64, 995.4) | The chest of that evening is at (-2292, 64, 988), 17 blocks away: the bot was on its way, no chest window was open |
+| 04:30:43 to 04:30:53 | `waiting for code to finish executing...` without a break; `!stats` shows the bot at (-2310.5, 71, 915.5) with `Current Action: action:putInChest` | The command held the stop after the respawn |
+| 04:30:47 to 04:30:50 | The model is told of the death and answers `I was slain by an enderman` | The bot knew of its death; only the restart lost it |
+| 04:30:53 | `Code execution refused stop after 10 seconds. Killing process.` | The restart line names the order and this reason, not the death |
+
+From the code, not from the log: the open of the chest from 75 blocks away (`skills.js` `putInChest`, mineflayer's
+20 s wait for `windowOpen`), and the way of the event. The process lived 10 s after the death, so an open `wait` of the
+supervisor would have been answered at once. The command came through the `run` tool, whose answer waits for
+the command and does not name events; the kill cut that answer, and the restart began with an empty event list. The log does not
+record the calls of the supervisor, so this last step stays an inference. W138 proves the hang on v0.1.4.16 first.
+
 ## 5. Left for 0.1.4.18 "Mines and routes"
 
 The rows of section 4b of the 0.1.4.16 plan, as drafted there: S1 tunnels as beams with B-8 (a mine from a
@@ -93,7 +112,7 @@ test base's mines before your world.
 | Part | Days |
 |---|---|
 | A. The night and the beds (N-1, S3, S4a) | 1.75 |
-| B. The death (N-2; less with your logs) | 1 |
+| B. The death (N-2) | 1 |
 | C. Ways and climbs (N-3, N-4, M-7, B-15) | 1.25 |
 | D. Wood (N-5) | 0.75 |
 | E. Farms and chests (M-1 to M-4, S7, S8, S4b) | 3 |
@@ -114,7 +133,7 @@ scenarios are written from this plan, before the build, and fail on v0.1.4.16:
 | Scenario | What it proves |
 |---|---|
 | W137 "the bed near the work" | The place home 150 blocks off, a village house with a bed and a villager 5 blocks off, the bot at work 30 blocks from it at dusk: it goes to that bed and sleeps; a walk ordered to the bed before dusk is not cut; at home the home's bed comes first as before; a trading hall's bed never |
-| W138 "the death at the chest" | The bot killed while it puts logs into a chest: the supervisor's wait gets the death event, the restart line names the place, the time and the cause, no window stays open |
+| W138 "the death on the way to the chest" | The bot killed 17 blocks from the chest during `!putInChest`, its respawn point 75 blocks off: the command ends within 2 s, the process stays the same, the answer of `run` names the death. The same with a stop instead of the death, and for `!takeFromChest` and `!viewChest`. A process ended right after a death: the restart line and the restart event name the place, the time and the cause |
 | W139 "the leaf trap" | The trap of 2026-11-19 (leaves at head height on every side and above): `!goToCoordinates` out of it in under 60 s |
 | W140 "all the logs" | Tall spruces whose top logs are out of reach and a slope where logs fall: every log in the bag or said, the pillar blocks taken down |
 | W141 "the farm chest" | A farm with `<farm>_chest` and a nearer chest in a trading hall: the harvest in the farm's chest; the farm chest full: a new chest beside it, the harvest in it; cane in a saved farm cut above the bottom block; every ripe plant of an open field reached from outside the house |
@@ -133,6 +152,8 @@ scenarios are written from this plan, before the build, and fail on v0.1.4.16:
   `!stop` through: a better rule needs the owner's real lines; a candidate for later.
 - The load of the laptop (S12): measured in your play, no code before.
 - The anvil of the enchanting pack.
+- A command of the supervisor's `run` stops the bot's fight or flight (section 4a, the likely reason why the bot lost to the
+  enderman): a rule for it changes who goes first, so it needs your word; a candidate for later.
 
 ## 9. Risks
 
@@ -140,11 +161,10 @@ scenarios are written from this plan, before the build, and fail on v0.1.4.16:
 |---|---|
 | The bed near the work is a villager's, and a villager cannot sleep | Your word allows it away from home; a bed a villager lies in and a trading hall's bed stay refused |
 | The night walk to a far bed is the danger itself | 48 blocks at most, and only when it is nearer than home; with monsters near the creeper and fight reflexes run as before |
-| N-2 had another cause than the hang at the chest | The death record on disk and the watch's answer before the exit cover any path to the restart; your logs decide whether the chest fix is the cause or one more guard |
+| N-2: the open from far away is read from the code, not seen in the log | W138 must fail on v0.1.4.16 with the same `refused stop` line before the fix is built; the death record on disk covers any other path to the restart |
 | A chest placed by the bot lands where you do not want it | Only beside a full chest of a farm or at a full bag more than 48 blocks off, never on a field cell, a path or a door; each placement said with its position |
 | A code left behind keeps running (JavaScript cannot end a promise) | Every skill call of it checks the stop and throws, so a loop over skills ends at its next call; one with no skill call still ends the process |
 | The supervisor's minute takes a line meant for the bot | A line with the bot's name always goes to the bot; the minute ends with the next line |
-| The base: 0.1.4.16 is not merged yet | The branch takes main in after PR #27; a change in 0.1.4.16 before its merge is merged here the same day |
 
 ## 10. Your decisions
 
@@ -155,9 +175,8 @@ scenarios are written from this plan, before the build, and fail on v0.1.4.16:
 3. The model comparison: out, to the backlog, as I recommend.
 4. N-1's numbers: away from home means more than 96 blocks from it; the bed near the work is within 48 blocks of the
    bot and nearer than home. A village house's bed counts only away from home.
-5. N-2: the log of 2026-11-16 around 04:30 (`%LOCALAPPDATA%\Mindcraft\logs\claude-20261116-*.log`, the minutes
-   before and after the death) shows what hung. Your gameplay session can paste those lines into this chat; without
-   them B is built as section 4 says.
+5. N-2: settled by your log of 2026-11-16 (section 4a). The cause is the stopped walk to the chest, not an open chest
+   window; part B is corrected. Nothing left to decide.
 6. M-2 and S7: the bot may place a chest from its bag or craft one from 8 planks, beside a full farm chest or at a
    full bag far from home, and says where.
 7. M-8: a question of the supervisor claims your next line for 60 s.
