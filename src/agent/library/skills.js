@@ -1850,6 +1850,65 @@ async function tossItems(bot, itemName, num = -1) {
     return discarded;
 }
 
+// v0.1.4.17 (N-2, a correction, no switch): the chest commands end with a stop and with the death of the bot. On
+// 2026-11-16 the bot died on its walk to the chest, !putInChest went on to open the chest from the respawn point, and
+// the 20 s wait for a window that could not open held the stop until the process was killed.
+const CHEST_REACH = 6;        // blocks from the bot to the chest; farther off no window opens
+const CHEST_POLL_MS = 50;
+const CHEST_STOP_GRACE_MS = 1500; // a transfer that runs when the stop comes may end within this time
+
+// Waits for promise, but at most graceMs after a stop: { done: true, value }, or { done: false } when it was left
+// behind. Throws what the promise throws while it is waited for.
+async function untilChestStopped(bot, promise, graceMs = 0) {
+    let settled = null;
+    promise.then((value) => { settled = { done: true, value }; }, (error) => { settled = { error }; });
+    let stoppedAt = null;
+    while (true) {
+        await Promise.resolve();
+        if (settled?.error)
+            throw settled.error;
+        if (settled)
+            return settled;
+        if (bot.interrupt_code) {
+            stoppedAt ??= Date.now();
+            if (Date.now() - stoppedAt >= graceMs)
+                return { done: false };
+        }
+        await new Promise((resolve) => setTimeout(resolve, CHEST_POLL_MS));
+    }
+}
+
+function closeWindowQuietly(window) {
+    try {
+        Promise.resolve(window?.close?.()).catch(() => {});
+    } catch (err) {
+        // the window is gone already
+    }
+}
+
+// Walks to the chest and opens it. The window, or null with the reason in the output.
+async function openChestAt(bot, chest) {
+    const p = chest.position;
+    const at = `(${p.x}, ${p.y}, ${p.z})`;
+    if (!bot.interrupt_code)
+        await goToPosition(bot, p.x, p.y, p.z, 2);
+    if (bot.interrupt_code) {
+        log(bot, `I stopped before I opened the chest at ${at}.`);
+        return null;
+    }
+    if (bot.entity.position.distanceTo(p) > CHEST_REACH) {
+        log(bot, `I could not get to the chest at ${at}.`);
+        return null;
+    }
+    const opening = Promise.resolve(bot.openContainer(chest));
+    const opened = await untilChestStopped(bot, opening);
+    if (opened.done)
+        return opened.value;
+    opening.then(closeWindowQuietly, () => {}); // a window that opens after the stop is closed
+    log(bot, `I stopped before I opened the chest at ${at}.`);
+    return null;
+}
+
 export async function putInChest(bot, itemName, num=-1) {
     /**
      * Put the given item in the nearest chest.
@@ -1871,9 +1930,15 @@ export async function putInChest(bot, itemName, num=-1) {
         return false;
     }
     let to_put = num === -1 ? item.count : Math.min(num, item.count);
-    await goToPosition(bot, chest.position.x, chest.position.y, chest.position.z, 2);
-    const chestContainer = await bot.openContainer(chest);
-    await chestContainer.deposit(item.type, null, to_put);
+    const chestContainer = await openChestAt(bot, chest);
+    if (!chestContainer)
+        return false;
+    const put = await untilChestStopped(bot, chestContainer.deposit(item.type, null, to_put), CHEST_STOP_GRACE_MS);
+    if (!put.done) {
+        closeWindowQuietly(chestContainer);
+        log(bot, `I stopped while I put ${itemName} in the chest; I do not know how many are in it.`);
+        return false;
+    }
     await chestContainer.close();
     log(bot, `Successfully put ${to_put} ${itemName} in the chest.`);
     return true;
@@ -1894,8 +1959,9 @@ export async function takeFromChest(bot, itemName, num=-1) {
         log(bot, `Could not find a chest nearby.`);
         return false;
     }
-    await goToPosition(bot, chest.position.x, chest.position.y, chest.position.z, 2);
-    const chestContainer = await bot.openContainer(chest);
+    const chestContainer = await openChestAt(bot, chest);
+    if (!chestContainer)
+        return false;
     
     // Find all matching items in the chest
     let matchingItems = chestContainer.containerItems().filter(item => item.name === itemName);
@@ -1911,10 +1977,15 @@ export async function takeFromChest(bot, itemName, num=-1) {
     
     // Take items from each slot until we've taken enough or run out
     for (const item of matchingItems) {
-        if (remaining <= 0) break;
+        if (remaining <= 0 || bot.interrupt_code) break;
         
         let toTakeFromSlot = Math.min(remaining, item.count);
-        await chestContainer.withdraw(item.type, null, toTakeFromSlot);
+        const took = await untilChestStopped(bot, chestContainer.withdraw(item.type, null, toTakeFromSlot), CHEST_STOP_GRACE_MS);
+        if (!took.done) {
+            closeWindowQuietly(chestContainer);
+            log(bot, `I stopped while I took ${itemName} from the chest; I took at least ${totalTaken}.`);
+            return totalTaken > 0;
+        }
         
         totalTaken += toTakeFromSlot;
         remaining -= toTakeFromSlot;
@@ -1938,8 +2009,9 @@ export async function viewChest(bot) {
         log(bot, `Could not find a chest nearby.`);
         return false;
     }
-    await goToPosition(bot, chest.position.x, chest.position.y, chest.position.z, 2);
-    const chestContainer = await bot.openContainer(chest);
+    const chestContainer = await openChestAt(bot, chest);
+    if (!chestContainer)
+        return false;
     let items = chestContainer.containerItems();
     log(bot, chestText(chest.position, items));
     await chestContainer.close();

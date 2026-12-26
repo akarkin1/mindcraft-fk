@@ -72,6 +72,7 @@ export const TEXTS = Object.freeze({
     failureRepeated: (times, text) => `The same failure ${times} times: "${text}".`,
     farFromHome: (name, blocks, pos) => `${name} is ${blocks} blocks from home at ${pos}.`,
     death: (name, pos) => `${name} died at ${pos}.`,
+    deathBeforeRestart: (text) => `Before the restart: ${text}`,
     restart: (name) => `${name} started.`,
 
     // the client (scripts/watch.js)

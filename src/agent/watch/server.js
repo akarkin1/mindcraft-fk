@@ -138,6 +138,8 @@ export async function startWatchServer(agent, options = {}) {
             if (!event)
                 return;
             watch.events.push(event);
+            if (event.kind === 'death')
+                watch.queue?.noteDeath?.(event.text); // v0.1.4.17 (N-2): the answer of run names it
             try {
                 watch.waits.onEvent();
             } catch (error) {

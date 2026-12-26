@@ -469,6 +469,11 @@ export function deathEvent(name, pos, now = Date.now()) {
     return makeEvent('death', TEXTS.death(name, posText(pos)), { pos: isPoint(pos) ? { x: Math.floor(pos.x), y: Math.floor(pos.y), z: Math.floor(pos.z) } : null }, now);
 }
 
+/** v0.1.4.17 (N-2): a death that the process before this one wrote to disk; text: deathText of restart_context.js. */
+export function deathBeforeRestartEvent(text, pos, now = Date.now()) {
+    return makeEvent('death', TEXTS.deathBeforeRestart(text), { pos: isPoint(pos) ? { x: pos.x, y: pos.y, z: pos.z } : null, before_restart: true }, now);
+}
+
 export function restartEvent(name, now = Date.now()) {
     return makeEvent('restart', TEXTS.restart(name), {}, now);
 }

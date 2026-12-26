@@ -1,0 +1,39 @@
+# Handoff v0.1.4.17 "Stability 2"
+
+## State (2026-12-27)
+
+| Part | State |
+|---|---|
+| B. The death (N-2) | Built with unit tests (`tests/unit/ya_death_at_chest.test.js`). Not yet run on the real server: W138 is not written |
+| A, C, D, E, F, G | Not started |
+| SPEC.md, the scenarios W137 to W145 | Not written |
+
+Unit 9,688 (0 failures, 13 skipped), end-to-end 19 of 19 with part B in.
+
+## Part B
+
+- `skills.js`: `openChestAt` walks to a chest and opens it for `putInChest`, `takeFromChest` and `viewChest`: null after
+  a stop, or when the chest is more than 6 blocks off after the walk. `untilChestStopped(bot, promise, graceMs)` ends a
+  wait with the stop; a transfer gets 1.5 s to end. Part E (S8) builds on these two.
+- `restart_context.js`: `writeDeath`, `readDeath`, `deathText`; the file `last_death.json` beside `last_exit.json`, with
+  the setting `restart_context`, 10 minutes at most. `restartNote(exit, death)` names the death first.
+- `agent.js` `_noteDeath(cause)`: called by the event `death` and by the death message of the game, one record for both.
+- The watch: a death of the process before is pushed at spawn as a second event of the kind `death` with
+  `before_restart: true` (the event `restart` comes before the world is known, so it cannot carry it). The answer of
+  `run` names a death that came during its commands.
+
+Decided by the lead, to confirm in the review:
+
+- The text is `You died at (-2308, 64, 995) at 04:30 (claude was slain by Enderman) during !putInChest("spruce_log", 64).`
+  The plan's example said `killed by an enderman` and `while putting spruce_log in a chest`; the game's own message and the
+  command need no translation table.
+- The hang is proven by the unit tests, which fail on v0.1.4.16's `skills.js` with a window that never opens. The plan
+  wants W138 to fail on v0.1.4.16 too: write it first and run it on `main`.
+
+## The cloud machine
+
+- `npm install` needs `ONNXRUNTIME_NODE_INSTALL=skip ONNXRUNTIME_NODE_INSTALL_CUDA=skip`.
+- 74 unit tests failed with `ERR_INTERNAL_ASSERTION` until the system's libstdc++ was loaded first:
+  `export LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libstdc++.so.6` (the copy inside `canvas` is too old for `gl`).
+- The test server needs `piston-meta.mojang.com` and the other hosts of `scripts/get_test_server_logic.js`. A cloud
+  environment with limited network refuses them.

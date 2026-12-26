@@ -114,6 +114,9 @@ export function runAnswer(batch) {
         else if (item.status === 'started')
             out.push(TEXTS.ranLine(i + 1, item.text, TEXTS.runStarted));
     });
+    // v0.1.4.17 (N-2): a death while the commands ran; a supervisor inside run has no open wait that would tell it
+    for (const text of Array.isArray(batch?.deaths) ? batch.deaths : [])
+        out.push(text);
     if (batch?.stopped) {
         out.push(batch.stopped.by ? TEXTS.stoppedBy(batch.stopped.by, batch.stopped.at, total) : TEXTS.stoppedAt(batch.stopped.at, total));
         return out.join('\n');
@@ -405,6 +408,13 @@ export function createQueue(agent, options = {}) {
                 batch.timer.unref?.();
                 pump();
             });
+        },
+        /** A death of the bot: every call of run that is not answered yet names it. Never throws. */
+        noteDeath(text) {
+            if (typeof text !== 'string' || text === '')
+                return;
+            for (const batch of batches)
+                (batch.deaths ??= []).push(text);
         },
         isActive,
         size: () => items.length + (current ? 1 : 0),

@@ -10,6 +10,8 @@ import path from 'node:path';
 import { readJsonSafe, writeJsonAtomic } from '../utils/safe_json.js';
 
 export const EXIT_FILE = 'last_exit.json';
+/** v0.1.4.17 (N-2): the last death of the bot, written when it dies, so no way to end the process loses it. */
+export const DEATH_FILE = 'last_death.json';
 export const MAX_AGE_MS = 10 * 60 * 1000;
 /** v0.1.4.16 (F13, K-1): the note's sentence for an end by a lost connection, without the error, the address or the port. */
 export const CONNECTION_LOST_TEXT = 'The connection to the server was lost.';
@@ -155,6 +157,79 @@ export function readExit(dir, maxAgeMs = MAX_AGE_MS, now = Date.now) {
     }
 }
 
+/**
+ * v0.1.4.17 (N-2): saves a death to <dir>/last_death.json, synchronously, the moment it happens. Never throws.
+ * @param {string} dir the folder of the bot in this world
+ * @param {{position?: object|null, cause?: string|null, command?: string|null, time?: number|Date}} death
+ *        cause: the death message of the game (`claude was slain by Enderman`); command: the running command
+ * @returns {boolean} true when the file was written
+ */
+export function writeDeath(dir, { position, cause, command, time } = {}) {
+    try {
+        if (typeof dir !== 'string' || dir.length === 0)
+            return false;
+        writeJsonAtomic(path.join(dir, DEATH_FILE), {
+            version: FILE_VERSION,
+            position: cleanPosition(position),
+            cause: cleanText(cause),
+            command: cleanText(command),
+            time: cleanTime(time),
+        });
+        return true;
+    } catch (err) {
+        warn('Could not save the death', err);
+        return false;
+    }
+}
+
+/**
+ * Reads <dir>/last_death.json and deletes it, also when it is too old or broken. Never throws.
+ * @returns {{position: object|null, cause: string|null, command: string|null, time: number}|null}
+ */
+export function readDeath(dir, maxAgeMs = MAX_AGE_MS, now = Date.now) {
+    try {
+        if (typeof dir !== 'string' || dir.length === 0)
+            return null;
+        const file = path.join(dir, DEATH_FILE);
+        const result = readJsonSafe(file, { expect: 'object', quarantine: false });
+        if (result.status === 'missing')
+            return null;
+        try {
+            fs.rmSync(file, { force: true });
+        } catch (err) {
+            warn(`Could not delete ${file}`, err);
+        }
+        if (result.status !== 'ok')
+            return null;
+        const { time, position, cause, command } = result.data;
+        const age = now() - time;
+        if (typeof time !== 'number' || !Number.isFinite(time) || !(age >= 0) || age > maxAgeMs)
+            return null;
+        return { position: cleanPosition(position), cause: cleanText(cause), command: cleanText(command), time };
+    } catch (err) {
+        warn('Could not read the last death', err);
+        return null;
+    }
+}
+
+/**
+ * The death as one sentence: `You died at (-2308, 64, 995) at 04:30 (claude was slain by Enderman) during
+ * !putInChest("spruce_log", 64).` What is not known is left out.
+ * @param {object|null} death a result of readDeath
+ * @param {string} who the subject, `You` for the model, the bot's name for the watch
+ * @returns {string} '' without a death
+ */
+export function deathText(death, who = 'You') {
+    if (death === null || typeof death !== 'object')
+        return '';
+    const p = cleanPosition(death.position);
+    const d = new Date(death.time);
+    const clock = Number.isNaN(d.getTime()) ? '' : ` at ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const cause = cleanText(death.cause);
+    const command = cleanText(death.command);
+    return `${who} died${p ? ` at (${p.x}, ${p.y}, ${p.z})` : ''}${clock}${cause ? ` (${cause})` : ''}${command ? ` during ${command}` : ''}.`;
+}
+
 // A sentence ends with one period.
 function sentence(text) {
     return `${text.replace(/[\s.]+$/, '')}.`;
@@ -165,17 +240,20 @@ function sentence(text) {
  * `Before the restart MartyByrde2 had ordered: !mineOre("iron", 8). The process ended because: Got
  * stuck and couldn't get unstuck. You are at (8, 41, 48). Do not repeat the order by yourself.
  * Tell the player what happened.`
+ * v0.1.4.17 (N-2): a death before the restart comes first: `You died at (-2308, 64, 995) at 04:30 (...).`
  * @param {object|null} exit a result of readExit
- * @returns {string} '' without an exit
+ * @param {object|null} [death] a result of readDeath
+ * @returns {string} '' without an exit and without a death
  */
-export function restartNote(exit) {
+export function restartNote(exit, death = null) {
+    const died = deathText(death);
     if (exit === null || typeof exit !== 'object')
-        return '';
+        return died === '' ? '' : `${died} Tell the player what happened.`;
     const order = cleanOrder(exit.order);
     const action = cleanText(exit.action);
     const reason = cleanText(exit.reason);
     const position = cleanPosition(exit.position);
-    const parts = [];
+    const parts = died === '' ? [] : [died];
     if (order !== null)
         parts.push(sentence(`Before the restart ${order.by ?? 'a player'} had ordered: ${order.command}`));
     else if (action !== null)

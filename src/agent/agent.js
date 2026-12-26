@@ -45,7 +45,8 @@ import { WAKE_RULES, shouldWakeFor } from './reflex/wake_logic.js';
 import { knowledgeText, whereLine, KNOWLEDGE_HEADER } from './knowledge/knowledge_text.js';
 import { unsavedEnclosure, enclosureKnowledge, ENCLOSURE_KNOWLEDGE_MS } from './areas/area_sense.js';
 import { useTunnelMeasure } from './areas/area_scan.js'; // v0.1.4.12 (T1-1)
-import { writeExit, readExit, restartNote } from './restart_context.js';
+import { writeExit, readExit, restartNote, writeDeath, readDeath, deathText } from './restart_context.js';
+import { deathBeforeRestartEvent } from './watch/events_logic.js';
 import { LEAVE_GAME_NOTE } from './library/skill_texts.js'; // v0.1.4.14 (P-28): the exit of !leaveGame says goodbye itself
 import { RepeatGuard } from './repeat_guard.js';
 import { withTimeLimit } from '../utils/kill_timer.js';
@@ -120,6 +121,8 @@ export function withRestartNote(init_message, note) {
         return note;
     return `${init_message}\n${note}`;
 }
+
+const SAME_DEATH_MS = 3000; // v0.1.4.17 (N-2): the event and the message of one death
 
 // v0.1.4.8 (F3): the running action as the restart note names it: '!mineOre' for a command, 'the reflex
 // unstuck' for a mode, null when nothing runs.
@@ -1244,7 +1247,10 @@ export class Agent {
         let note = '';
         if (settings.restart_context) {
             try {
-                note = restartNote(readExit(this._worldStateDir())); // v0.1.4.14: the exit of this world
+                const death = readDeath(this._worldStateDir()); // v0.1.4.17 (N-2): a death before the restart
+                note = restartNote(readExit(this._worldStateDir()), death); // v0.1.4.14: the exit of this world
+                if (death)
+                    this.watch?.push?.(deathBeforeRestartEvent(deathText(death, this.name), death.position));
                 if (note)
                     console.log(note);
             } catch (error) {
@@ -1253,6 +1259,31 @@ export class Agent {
             }
         }
         return note;
+    }
+
+    // v0.1.4.17 (N-2): writes the death to disk at once, with restart_context. The event `death` and the death message of
+    // the game come in any order within the same moment: the first one gives the place and the command, the message the
+    // cause. Never throws.
+    _noteDeath(cause) {
+        if (!settings.restart_context)
+            return;
+        try {
+            const now = Date.now();
+            let death = this._last_death ?? null;
+            if (death === null || now - death.time > SAME_DEATH_MS) {
+                const label = actionName(this.actions?.currentActionLabel);
+                const order = this.last_order;
+                const command = !label?.startsWith('!') ? null
+                    : (typeof order?.text === 'string' && order.text.startsWith(label) ? order.text : label);
+                const p = this.bot?.entity?.position;
+                death = { position: p ? { x: p.x, y: p.y, z: p.z } : null, cause: null, command, time: now };
+            }
+            death.cause = cause ?? death.cause;
+            this._last_death = death;
+            writeDeath(this._worldStateDir(), death);
+        } catch (error) {
+            console.warn('Could not note the death:', error);
+        }
     }
 
     _atExit(reason) {
@@ -1803,6 +1834,7 @@ export class Agent {
             }
         });
         this.bot.on('death', () => {
+            this._noteDeath(null);
             this.actions.cancelResume();
             this.actions.stop();
         });
@@ -1815,6 +1847,7 @@ export class Agent {
         this.bot.on('messagestr', async (message, _, jsonMsg) => {
             if (jsonMsg.translate && jsonMsg.translate.startsWith('death') && message.startsWith(this.name)) {
                 console.log('Agent died: ', message);
+                this._noteDeath(message);
                 let death_pos = this.bot.entity.position;
                 this.memory_bank.rememberPlace('last_death_position', death_pos.x, death_pos.y, death_pos.z, this.bot.game.dimension);
                 let death_pos_text = null;
